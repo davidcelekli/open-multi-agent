@@ -1,0 +1,27 @@
+name: tmp-verify
+on:
+  push:
+    branches: [tmp/verify-zero-scored]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --ignore-scripts
+      # The workflow file itself is not part of the change; compare without it.
+      - run: rm .github/workflows/tmp-verify.yml && git -c user.name=ci -c user.email=ci@example.invalid commit -qam "drop workflow" && git diff --stat origin/main HEAD
+      - run: npm run verify -- --base origin/main
+      - run: npm run build
+      - run: npm run test:zod3 -w @open-multi-agent/core
+      - run: npm run test:eval-examples
+      - name: New tests must fail with the old gate
+        run: |
+          git checkout origin/main -- packages/core/src/eval/gate.ts
+          cd packages/core
+          if npx vitest run tests/eval-gate.test.ts tests/eval-runner.test.ts; then echo "expected failures"; exit 1; fi
